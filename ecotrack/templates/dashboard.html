@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Dashboard</h2>
+<div class="row g-3 mt-1">
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-body">
+        <h6 class="text-muted">Today's Emissions</h6>
+        <h3>{{ daily_total }} kg CO₂</h3>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-body">
+        <h6 class="text-muted">This Week</h6>
+        <h3>{{ weekly_total }} kg CO₂</h3>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-body">
+        <h6 class="text-muted">This Month</h6>
+        <h3>{{ monthly_total }} kg CO₂</h3>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mt-4">
+  <div class="card-body">
+    <h5 class="card-title">Last 7 Days</h5>
+    <canvas id="emissionsChart"></canvas>
+  </div>
+</div>
+
+<!-- Chart data injected as JSON for safer linting -->
+<script id="chart-data" type="application/json">
+{{ {'labels': labels, 'values': values} | tojson }}
+</script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

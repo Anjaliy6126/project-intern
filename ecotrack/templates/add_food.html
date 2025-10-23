@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Add Food Consumption</h2>
+<form method="post" class="mt-3">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-6">
+      <label class="form-label">Food</label>
+      <select class="form-select" name="food_id" required>
+        <option value="" disabled selected>Select a food</option>
+        {% for food in foods %}
+        <option value="{{ food.id }}">{{ food.name }} ({{ food.kg_co2_per_kg }} kg CO₂/kg)</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Quantity (grams)</label>
+      <input type="number" step="1" min="1" class="form-control" name="quantity_grams" required>
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-success w-100">Add</button>
+    </div>
+  </div>
+</form>
+{% endblock %}

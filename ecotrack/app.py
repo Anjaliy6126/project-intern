@@ -1,0 +1,289 @@
+import os
+from datetime import datetime, timedelta
+from flask import Flask, render_template, redirect, url_for, request, flash, jsonify, abort
+from flask_sqlalchemy import SQLAlchemy
+from flask_login import LoginManager, login_user, login_required, logout_user, current_user, UserMixin
+from werkzeug.security import generate_password_hash, check_password_hash
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
+
+app = Flask(__name__)
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev_secret_key_change_me')
+
+# MySQL connection URI example: mysql+pymysql://user:password@localhost/ecotrack
+app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'sqlite:///ecotrack.db')
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+db = SQLAlchemy(app)
+login_manager = LoginManager(app)
+login_manager.login_view = 'login'
+
+# --------------- Models ---------------
+class User(UserMixin, db.Model):
+    __tablename__ = 'users'
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(255), unique=True, nullable=False)
+    name = db.Column(db.String(120), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+
+    # Flask-Login integration
+    def get_id(self):
+        return str(self.id)
+
+class FoodItem(db.Model):
+    __tablename__ = 'food_items'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), unique=True, nullable=False)
+    unit = db.Column(db.String(50), default='kg')
+    kg_co2_per_kg = db.Column(db.Float, nullable=False)
+
+class CarbonData(db.Model):
+    __tablename__ = 'carbon_data'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    food_item_id = db.Column(db.Integer, db.ForeignKey('food_items.id'), nullable=False)
+    quantity_grams = db.Column(db.Float, nullable=False)
+    emission_kg = db.Column(db.Float, nullable=False)
+    consumed_at = db.Column(db.Date, nullable=False, default=datetime.utcnow)
+
+    user = db.relationship('User', backref=db.backref('consumptions', lazy=True))
+    food_item = db.relationship('FoodItem')
+
+class Log(db.Model):
+    __tablename__ = 'logs'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    action = db.Column(db.String(255))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+# --------------- Flask-Login ---------------
+@login_manager.user_loader
+def load_user(user_id):
+    return User.query.get(int(user_id))
+
+# --------------- Routes ---------------
+@app.route('/')
+def index():
+    if current_user.is_authenticated:
+        return redirect(url_for('dashboard'))
+    return render_template('index.html')
+
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()
+        email = request.form.get('email', '').lower().strip()
+        password = request.form.get('password', '')
+        confirm = request.form.get('confirm', '')
+
+        # Basic validation
+        if not name or not email or not password:
+            flash('All fields are required.', 'danger')
+            return redirect(url_for('register'))
+        if len(password) < 6:
+            flash('Password must be at least 6 characters.', 'danger')
+            return redirect(url_for('register'))
+        if password != confirm:
+            flash('Passwords do not match.', 'danger')
+            return redirect(url_for('register'))
+        if User.query.filter_by(email=email).first():
+            flash('Email already registered.', 'warning')
+            return redirect(url_for('register'))
+
+        user = User(name=name, email=email, password_hash=generate_password_hash(password))
+        db.session.add(user)
+        db.session.commit()
+        flash('Registration successful. Please log in.', 'success')
+        return redirect(url_for('login'))
+
+    return render_template('register.html')
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        email = request.form.get('email', '').lower().strip()
+        password = request.form.get('password', '')
+        user = User.query.filter_by(email=email).first()
+        if user and check_password_hash(user.password_hash, password):
+            login_user(user)
+            db.session.add(Log(action='login', user_id=user.id))
+            db.session.commit()
+            return redirect(url_for('dashboard'))
+        flash('Invalid credentials.', 'danger')
+    return render_template('login.html')
+
+@app.route('/logout')
+@login_required
+def logout():
+    logout_user()
+    try:
+        db.session.add(Log(action='logout', user_id=current_user.id if current_user.is_authenticated else None))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+    flash('Logged out successfully.', 'info')
+    return redirect(url_for('index'))
+
+@app.route('/add', methods=['GET', 'POST'])
+@login_required
+def add_food():
+    foods = FoodItem.query.order_by(FoodItem.name.asc()).all()
+    if request.method == 'POST':
+        food_id = request.form.get('food_id')
+        qty = request.form.get('quantity_grams')
+        try:
+            food_id = int(food_id)
+            qty = float(qty)
+        except (TypeError, ValueError):
+            flash('Please select a food and enter a valid quantity (grams).', 'danger')
+            return redirect(url_for('add_food'))
+
+        food = FoodItem.query.get(food_id)
+        if not food:
+            flash('Food not found.', 'danger')
+            return redirect(url_for('add_food'))
+
+        # Convert grams to kg and multiply by kg_co2_per_kg
+        qty_kg = qty / 1000.0
+        emission = round(qty_kg * food.kg_co2_per_kg, 4)
+
+        cd = CarbonData(
+            user_id=current_user.id,
+            food_item_id=food.id,
+            quantity_grams=qty,
+            emission_kg=emission,
+            consumed_at=datetime.utcnow().date()
+        )
+        db.session.add(cd)
+        db.session.add(Log(action='add_food', user_id=current_user.id))
+        db.session.commit()
+        flash(f'Added {food.name} with {emission} kg CO₂.', 'success')
+        return redirect(url_for('add_food'))
+
+    return render_template('add_food.html', foods=foods)
+
+@app.route('/dashboard')
+@login_required
+def dashboard():
+    today = datetime.utcnow().date()
+    week_start = today - timedelta(days=today.weekday())
+    month_start = today.replace(day=1)
+
+    # Daily total
+    daily_total = db.session.query(db.func.sum(CarbonData.emission_kg)).\
+        filter(CarbonData.user_id == current_user.id, CarbonData.consumed_at == today).scalar() or 0
+
+    # Weekly total
+    weekly_total = db.session.query(db.func.sum(CarbonData.emission_kg)).\
+        filter(CarbonData.user_id == current_user.id, CarbonData.consumed_at >= week_start, CarbonData.consumed_at <= today).scalar() or 0
+
+    # Monthly total
+    monthly_total = db.session.query(db.func.sum(CarbonData.emission_kg)).\
+        filter(CarbonData.user_id == current_user.id, CarbonData.consumed_at >= month_start, CarbonData.consumed_at <= today).scalar() or 0
+
+    # Last 7 days breakdown
+    labels = []
+    values = []
+    for i in range(6, -1, -1):
+        d = today - timedelta(days=i)
+        total = db.session.query(db.func.sum(CarbonData.emission_kg)).\
+            filter(CarbonData.user_id == current_user.id, CarbonData.consumed_at == d).scalar() or 0
+        labels.append(d.strftime('%d %b'))
+        values.append(round(float(total), 4))
+
+    return render_template('dashboard.html',
+                           daily_total=round(float(daily_total), 4),
+                           weekly_total=round(float(weekly_total), 4),
+                           monthly_total=round(float(monthly_total), 4),
+                           labels=labels, values=values)
+
+@app.route('/api/foods')
+@login_required
+def api_foods():
+    foods = FoodItem.query.order_by(FoodItem.name.asc()).all()
+    return jsonify([
+        {
+            'id': f.id,
+            'name': f.name,
+            'unit': f.unit,
+            'kg_co2_per_kg': f.kg_co2_per_kg
+        } for f in foods
+    ])
+
+# --------------- Utilities ---------------
+def get_admin_emails():
+    raw = os.getenv('ADMIN_EMAILS', '')
+    return [e.strip().lower() for e in raw.split(',') if e.strip()]
+
+def require_admin():
+    if not current_user.is_authenticated:
+        abort(401)
+    if current_user.email.lower() not in get_admin_emails():
+        abort(403)
+
+def bootstrap_foods_from_json():
+    """Load initial foods from data/foods.json if the food_items table is empty."""
+    import json
+    data_path = os.path.join(os.path.dirname(__file__), 'data', 'foods.json')
+    if not os.path.exists(data_path):
+        return
+    if FoodItem.query.first():
+        return
+    with open(data_path, 'r', encoding='utf-8') as f:
+        foods = json.load(f)
+    for name, val in foods.items():
+        item = FoodItem(name=name, unit='kg', kg_co2_per_kg=float(val))
+        db.session.add(item)
+    db.session.commit()
+
+# --------------- CLI ---------------
+@app.cli.command('init-db')
+def init_db():
+    """Initialize database tables and seed foods."""
+    db.create_all()
+    bootstrap_foods_from_json()
+    print('Database initialized and foods seeded.')
+
+@app.cli.command('sync-foods')
+def sync_foods():
+    """Upsert foods from data/foods.json into the food_items table."""
+    import json
+    data_path = os.path.join(os.path.dirname(__file__), 'data', 'foods.json')
+    if not os.path.exists(data_path):
+        print('No foods.json found at', data_path)
+        return
+    with open(data_path, 'r', encoding='utf-8') as f:
+        foods = json.load(f)
+    added = 0
+    updated = 0
+    for name, val in foods.items():
+        item = FoodItem.query.filter_by(name=name).first()
+        if item:
+            if float(item.kg_co2_per_kg) != float(val):
+                item.kg_co2_per_kg = float(val)
+                updated += 1
+        else:
+            db.session.add(FoodItem(name=name, unit='kg', kg_co2_per_kg=float(val)))
+            added += 1
+    db.session.commit()
+    print(f'Sync complete. Added: {added}, Updated: {updated}.')
+
+# --------------- Admin Routes ---------------
+@app.route('/logs')
+@login_required
+def logs_view():
+    require_admin()
+    # Join logs with users for display
+    rows = db.session.query(Log, User).join(User, Log.user_id == User.id, isouter=True).\
+        order_by(Log.created_at.desc()).limit(200).all()
+    return render_template('logs.html', rows=rows)
+
+if __name__ == '__main__':
+    with app.app_context():
+        db.create_all()
+        bootstrap_foods_from_json()
+    host = os.getenv('HOST', '127.0.0.1')
+    port = int(os.getenv('PORT', 5000))
+    app.run(host=host, port=port, debug=True)

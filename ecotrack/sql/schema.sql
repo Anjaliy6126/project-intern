@@ -1,0 +1,35 @@
+-- MySQL schema for EcoTrack
+CREATE TABLE IF NOT EXISTS users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  name VARCHAR(120) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS food_items (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL UNIQUE,
+  unit VARCHAR(50) NOT NULL DEFAULT 'kg',
+  kg_co2_per_kg DOUBLE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS carbon_data (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  food_item_id INT NOT NULL,
+  quantity_grams DOUBLE NOT NULL,
+  emission_kg DOUBLE NOT NULL,
+  consumed_at DATE NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (food_item_id) REFERENCES food_items(id) ON DELETE RESTRICT,
+  INDEX (user_id),
+  INDEX (consumed_at)
+);
+
+CREATE TABLE IF NOT EXISTS logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NULL,
+  action VARCHAR(255),
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+);

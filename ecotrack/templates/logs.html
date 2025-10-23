@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>System Logs</h2>
+<p class="text-muted">Admin-only view. Showing latest 200 events.</p>
+<div class="table-responsive mt-3">
+  <table class="table table-sm align-middle">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>User</th>
+        <th>Action</th>
+        <th>Timestamp (UTC)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for log, user in rows %}
+      <tr>
+        <td>{{ log.id }}</td>
+        <td>{{ user.email if user else 'Unknown' }}</td>
+        <td>{{ log.action }}</td>
+        <td>{{ log.created_at }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="4" class="text-center text-muted">No logs found.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
