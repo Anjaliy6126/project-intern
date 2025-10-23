@@ -212,10 +212,90 @@ def api_foods():
         } for f in foods
     ])
 
+@app.route('/chat', methods=['GET', 'POST'])
+@login_required
+def chat():
+    if request.method == 'POST':
+        query = request.form.get('query', '').strip()
+        suggestions = recommend_foods(query)
+        return render_template('chat.html', suggestions=suggestions)
+    return render_template('chat.html')
+
+@app.route('/api/chat', methods=['POST'])
+@login_required
+def api_chat():
+    query = request.json.get('query', '').strip()
+    suggestions = recommend_foods(query)
+    return jsonify(suggestions)
+
 # --------------- Utilities ---------------
 def get_admin_emails():
     raw = os.getenv('ADMIN_EMAILS', '')
     return [e.strip().lower() for e in raw.split(',') if e.strip()]
+
+# Simple rule-based recommender for healthy + low-CO2 foods
+def recommend_foods(query: str, limit: int = 8):
+    q = (query or '').lower()
+    prefer_veg = any(k in q for k in ['veg', 'vegetarian', 'vegan', 'plant', 'meatless'])
+    high_protein = 'protein' in q or 'high protein' in q
+    low_carb = 'low carb' in q or 'keto' in q
+
+    # Name-based buckets (very lightweight heuristics)
+    plant_keywords = ['lentil', 'dal', 'dhal', 'bean', 'chickpea', 'tofu', 'tempeh', 'pea', 'soy', 'quinoa', 'oat', 'barley', 'buckwheat', 'millet', 'brown rice', 'spinach', 'broccoli', 'leaf', 'greens', 'cabbage', 'carrot', 'tomato', 'fruit', 'apple', 'banana', 'orange', 'berry', 'nut', 'almond', 'walnut', 'seed', 'flax', 'chia', 'pumpkin']
+    fish_poultry = ['fish', 'salmon', 'tuna', 'sardine', 'mackerel', 'egg', 'chicken', 'turkey']
+    dairy_eggs = ['milk', 'curd', 'yogurt', 'paneer', 'cheese', 'egg']
+    red_meat = ['beef', 'mutton', 'lamb', 'pork']
+
+    def score(item: FoodItem):
+        name = (item.name or '').lower()
+        co2 = float(item.kg_co2_per_kg or 0)
+
+        # Base from CO2 (lower is better) -> invert with a small stable transform
+        co2_score = 1.0 / (1.0 + co2)
+
+        # Health/category bias
+        cat_bonus = 0.0
+        if any(k in name for k in plant_keywords):
+            cat_bonus += 1.5
+        if any(k in name for k in fish_poultry):
+            cat_bonus += 0.6
+        if any(k in name for k in dairy_eggs):
+            cat_bonus += 0.2
+        if any(k in name for k in red_meat):
+            cat_bonus -= 1.2
+
+        # Query preferences
+        if prefer_veg and any(k in name for k in red_meat + fish_poultry):
+            cat_bonus -= 1.0
+        if high_protein and any(k in name for k in ['lentil', 'bean', 'chickpea', 'tofu', 'tempeh', 'egg', 'fish', 'chicken', 'paneer', 'soy']):
+            cat_bonus += 0.6
+        if low_carb and any(k in name for k in ['quinoa', 'oat', 'rice', 'bread', 'pasta', 'grain']):
+            cat_bonus -= 0.4
+
+        return co2_score + cat_bonus
+
+    items = FoodItem.query.order_by(FoodItem.name.asc()).all()
+    # Rank by score then by lower CO2
+    ranked = sorted(items, key=lambda it: (score(it), -float(it.kg_co2_per_kg or 0)), reverse=True)
+
+    suggestions = []
+    for it in ranked[:limit]:
+        reason_bits = []
+        name = (it.name or '').lower()
+        co2 = float(it.kg_co2_per_kg or 0)
+        if any(k in name for k in plant_keywords):
+            reason_bits.append('plant-based')
+        if any(k in name for k in ['lentil', 'bean', 'chickpea', 'tofu', 'tempeh', 'egg', 'fish', 'chicken', 'paneer', 'soy']):
+            reason_bits.append('good protein')
+        if any(k in name for k in red_meat):
+            reason_bits.append('higher CO₂ (limit portion)')
+        suggestions.append({
+            'name': it.name,
+            'kg_co2_per_kg': round(co2, 3),
+            'reason': ', '.join(reason_bits) or 'balanced choice'
+        })
+
+    return suggestions
 
 def require_admin():
     if not current_user.is_authenticated:
