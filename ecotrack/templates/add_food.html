@@ -1,24 +1,84 @@
 {% extends 'base.html' %}
 {% block content %}
 <h2>Add Food Consumption</h2>
-<form method="post" class="mt-3">
-  <div class="row g-3 align-items-end">
-    <div class="col-md-6">
-      <label class="form-label">Food</label>
-      <select class="form-select" name="food_id" required>
-        <option value="" disabled selected>Select a food</option>
-        {% for food in foods %}
-        <option value="{{ food.id }}">{{ food.name }} ({{ food.kg_co2_per_kg }} kg CO₂/kg)</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-4">
-      <label class="form-label">Quantity (grams)</label>
-      <input type="number" step="1" min="1" class="form-control" name="quantity_grams" required>
-    </div>
-    <div class="col-md-2">
-      <button type="submit" class="btn btn-success w-100">Add</button>
+<form method="post" class="mt-3" id="batch-form">
+  <div id="items-container">
+    <div class="row g-3 align-items-end mb-2 item-row">
+      <div class="col-md-6">
+        <label class="form-label">Food</label>
+        <select class="form-select" name="food_id" required>
+          <option value="" disabled selected>Select a food</option>
+          {% for food in foods %}
+          <option value="{{ food.id }}">{{ food.name }} ({{ food.kg_co2_per_kg }} kg CO₂/kg)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Quantity (grams)</label>
+        <input type="number" step="1" min="1" class="form-control" name="quantity_grams" required>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary flex-grow-1 add-row">Add item</button>
+        <button type="button" class="btn btn-outline-danger flex-grow-1 remove-row" disabled>Remove</button>
+      </div>
     </div>
   </div>
+  <div class="mt-3 d-flex justify-content-end">
+    <button type="submit" class="btn btn-success">Save All</button>
+  </div>
+  <template id="row-template">
+    <div class="row g-3 align-items-end mb-2 item-row">
+      <div class="col-md-6">
+        <label class="form-label">Food</label>
+        <select class="form-select" name="food_id" required>
+          <option value="" disabled selected>Select a food</option>
+          {% for food in foods %}
+          <option value="{{ food.id }}">{{ food.name }} ({{ food.kg_co2_per_kg }} kg CO₂/kg)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Quantity (grams)</label>
+        <input type="number" step="1" min="1" class="form-control" name="quantity_grams" required>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary flex-grow-1 add-row">Add item</button>
+        <button type="button" class="btn btn-outline-danger flex-grow-1 remove-row">Remove</button>
+      </div>
+    </div>
+  </template>
 </form>
+
+<script>
+  (function() {
+    const container = document.getElementById('items-container');
+    const tpl = document.getElementById('row-template');
+
+    function updateRemoveButtons() {
+      const rows = container.querySelectorAll('.item-row');
+      rows.forEach((row) => {
+        const removeBtn = row.querySelector('.remove-row');
+        removeBtn.disabled = rows.length === 1;
+      });
+    }
+
+    container.addEventListener('click', (e) => {
+      const target = e.target;
+      if (target.classList.contains('add-row')) {
+        const clone = tpl.content.firstElementChild.cloneNode(true);
+        container.appendChild(clone);
+        updateRemoveButtons();
+      }
+      if (target.classList.contains('remove-row')) {
+        const row = target.closest('.item-row');
+        if (row && container.querySelectorAll('.item-row').length > 1) {
+          row.remove();
+          updateRemoveButtons();
+        }
+      }
+    });
+
+    updateRemoveButtons();
+  })();
+</script>
 {% endblock %}

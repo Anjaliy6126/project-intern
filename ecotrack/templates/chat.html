@@ -1,35 +1,42 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="row">
-  <div class="col-lg-8 mx-auto">
-    <div class="d-flex align-items-center mb-3">
-      <h3 class="me-2">Chat: Healthy + Low-CO₂ Suggestions</h3>
-      <span class="badge bg-success">Rule-based</span>
-    </div>
+<div class="chat-sticky">
+  <form id="chat-form" class="container input-group py-2">
+    <input type="text" class="form-control" id="chat-input" name="query" placeholder="e.g., high protein vegetarian dinner" required>
+    <button class="btn btn-success" type="submit">Suggest</button>
+  </form>
+</div>
 
-    <form id="chat-form" class="input-group mb-3">
-      <input type="text" class="form-control" id="chat-input" name="query" placeholder="e.g., high protein vegetarian dinner" required>
-      <button class="btn btn-success" type="submit">Suggest</button>
-    </form>
-
-    <div id="chat-output">
-      {% if suggestions %}
-      <div class="list-group">
-        {% for s in suggestions %}
-          <div class="list-group-item">
-            <div class="d-flex w-100 justify-content-between">
-              <h5 class="mb-1">{{ s.name }}</h5>
-              <small class="text-muted">~ {{ s.kg_co2_per_kg }} kg CO₂/kg</small>
+<div class="container mt-3">
+  <div class="row">
+    <div class="col-lg-8 mx-auto">
+      <div id="chat-output">
+        {% if suggestions %}
+        <div class="list-group">
+          {% for s in suggestions %}
+            <div class="list-group-item">
+              <div class="d-flex w-100 justify-content-between">
+                <h5 class="mb-1">{{ s.name }}</h5>
+                <small class="text-muted">~ {{ s.kg_co2_per_kg }} kg CO₂/kg</small>
+              </div>
+              <p class="mb-1">{{ s.reason }}</p>
             </div>
-            <p class="mb-1">{{ s.reason }}</p>
-          </div>
-        {% endfor %}
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-muted">Type your goal above to get suggestions.</div>
+        {% endif %}
       </div>
-      {% else %}
-      <div class="text-muted">Type your goal above to get suggestions.</div>
-      {% endif %}
     </div>
   </div>
+</div>
+
+<div class="hero hero-bg-coast mt-4">
+  <div>
+    <h1 class="display-6 fw-semibold">Healthy + Low‑CO₂ Chat</h1>
+    <p class="mb-0">Ask for ideas: "high protein vegetarian dinner", "low carb lunch"…</p>
+  </div>
+  
 </div>
 
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>

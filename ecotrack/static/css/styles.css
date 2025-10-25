@@ -1,2 +1,129 @@
-body { background-color: #f7fcf8; }
+/* Base dark theme */
+body {
+  background-color: #0e0f12;
+  color: #e7e9ec;
+  margin: 0;
+}
+a { color: #ff5a67; }
+a:hover { color: #ff3040; }
 .card h3 { margin: 0; }
+
+/* Cards and containers on dark */
+.card, .list-group-item, .modal-content {
+  background-color: #15171c;
+  color: #e7e9ec;
+  border-color: #23262d;
+}
+.list-group-item + .list-group-item { border-top-color: #23262d; }
+
+/* Forms */
+.form-control, .form-select {
+  background-color: #121318;
+  color: #e7e9ec;
+  border-color: #2a2e36;
+}
+.form-control:focus, .form-select:focus {
+  background-color: #121318;
+  color: #fff;
+  border-color: #ff4755;
+  box-shadow: 0 0 0 .2rem rgba(255, 83, 98, .15);
+}
+.input-group-text { background-color: #121318; color: #cfd3d8; border-color: #2a2e36; }
+
+/* Navbar: keep dark with red accent buttons */
+.navbar { border-bottom: 1px solid #1e2128; }
+.navbar-dark .navbar-brand, .navbar-dark .nav-link, .navbar-text { color: #e7e9ec !important; }
+.navbar-dark .nav-link:hover { color: #ffffff !important; }
+
+/* Fixed Chatbot button at top-right */
+.chat-fab {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1050;
+}
+
+/* Map Bootstrap "success" to refined red palette for brand accents */
+.bg-success { background-color: #8a1016 !important; }
+.text-success { color: #ff5a67 !important; }
+.border-success { border-color: #8a1016 !important; }
+
+.btn-success {
+  color: #fff;
+  background-color: #b0151c;
+  border-color: #a21319;
+}
+.btn-success:hover {
+  color: #fff;
+  background-color: #8f1117;
+  border-color: #840f15;
+}
+.btn-success:active, .btn-success:focus { box-shadow: 0 0 0 .2rem rgba(176, 21, 28, .35); }
+
+.btn-outline-success {
+  color: #ff5a67;
+  border-color: #ff5a67;
+}
+.btn-outline-success:hover {
+  color: #fff;
+  background-color: #ff5a67;
+  border-color: #ff5a67;
+}
+
+/* Alerts remapped from success to red accent */
+.alert-success { background-color: #161a1f; color: #e7e9ec; border-color: #28303a; }
+
+/* Tables */
+.table { color: #e7e9ec; }
+.table > :not(caption) > * > * { background-color: transparent; }
+.table-striped > tbody > tr:nth-of-type(odd) > * { background-color: rgba(255,255,255,.025); }
+
+/* Hero background blocks */
+.hero {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 100vh;
+  padding: 3rem 1.25rem;
+  margin-top: 0;
+}
+.hero h1, .hero p { color: #fff; }
+.hero .btn { box-shadow: 0 6px 20px rgba(0,0,0,0.25); }
+
+/* Edge-to-edge when using full-bleed */
+.hero.full-bleed { border-radius: 0; }
+
+.hero-bg-forest {
+  background-image: linear-gradient(rgba(0,0,0,0.45), rgba(0,0,0,0.45)),
+    url('https://images.unsplash.com/photo-1441974231531-c6227db76b6e');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.hero-bg-coast {
+  background-image: linear-gradient(rgba(0,0,0,0.45), rgba(0,0,0,0.45)),
+    url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Make child stretch full viewport width when inside .container */
+.full-bleed {
+  position: relative;
+  left: 50%;
+  right: 50%;
+  margin-left: -50vw;
+  margin-right: -50vw;
+  width: 100vw;
+}
+
+@media (max-width: 576px) {
+  .hero { min-height: 100vh; padding: 0; }
+}

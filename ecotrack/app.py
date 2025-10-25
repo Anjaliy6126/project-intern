@@ -131,35 +131,46 @@ def logout():
 def add_food():
     foods = FoodItem.query.order_by(FoodItem.name.asc()).all()
     if request.method == 'POST':
-        food_id = request.form.get('food_id')
-        qty = request.form.get('quantity_grams')
-        try:
-            food_id = int(food_id)
-            qty = float(qty)
-        except (TypeError, ValueError):
-            flash('Please select a food and enter a valid quantity (grams).', 'danger')
+        food_ids = request.form.getlist('food_id')
+        qtys = request.form.getlist('quantity_grams')
+        if not food_ids or not qtys or len(food_ids) != len(qtys):
+            flash('Please add at least one item with a valid quantity.', 'danger')
             return redirect(url_for('add_food'))
 
-        food = FoodItem.query.get(food_id)
-        if not food:
-            flash('Food not found.', 'danger')
+        today = datetime.utcnow().date()
+        added = 0
+        total_emission = 0.0
+        for fid_raw, qty_raw in zip(food_ids, qtys):
+            try:
+                fid = int(fid_raw)
+                qty = float(qty_raw)
+            except (TypeError, ValueError):
+                continue
+            if qty <= 0:
+                continue
+            food = FoodItem.query.get(fid)
+            if not food:
+                continue
+            qty_kg = qty / 1000.0
+            emission = round(qty_kg * float(food.kg_co2_per_kg), 4)
+            total_emission += emission
+            cd = CarbonData(
+                user_id=current_user.id,
+                food_item_id=food.id,
+                quantity_grams=qty,
+                emission_kg=emission,
+                consumed_at=today
+            )
+            db.session.add(cd)
+            added += 1
+
+        if added == 0:
+            flash('No valid items to add. Please check your inputs.', 'warning')
             return redirect(url_for('add_food'))
 
-        # Convert grams to kg and multiply by kg_co2_per_kg
-        qty_kg = qty / 1000.0
-        emission = round(qty_kg * food.kg_co2_per_kg, 4)
-
-        cd = CarbonData(
-            user_id=current_user.id,
-            food_item_id=food.id,
-            quantity_grams=qty,
-            emission_kg=emission,
-            consumed_at=datetime.utcnow().date()
-        )
-        db.session.add(cd)
         db.session.add(Log(action='add_food', user_id=current_user.id))
         db.session.commit()
-        flash(f'Added {food.name} with {emission} kg CO₂.', 'success')
+        flash(f'Added {added} item(s). Total {round(float(total_emission), 4)} kg CO₂.', 'success')
         return redirect(url_for('add_food'))
 
     return render_template('add_food.html', foods=foods)
@@ -239,12 +250,24 @@ def recommend_foods(query: str, limit: int = 8):
     prefer_veg = any(k in q for k in ['veg', 'vegetarian', 'vegan', 'plant', 'meatless'])
     high_protein = 'protein' in q or 'high protein' in q
     low_carb = 'low carb' in q or 'keto' in q
+    indian = 'indian' in q or any(k in q for k in ['idli', 'dosa', 'poha', 'upma', 'chapati', 'roti', 'dal', 'rajma', 'chole', 'sambar'])
+    meal_dinner = 'dinner' in q
+    meal_lunch = 'lunch' in q
+    meal_breakfast = 'breakfast' in q
+    fitness = any(k in q for k in ['fitness', 'gym', 'workout', 'muscle', 'lean', 'low fat', 'cutting', 'bulking'])
+    vegan_strict = 'vegan' in q
 
     # Name-based buckets (very lightweight heuristics)
     plant_keywords = ['lentil', 'dal', 'dhal', 'bean', 'chickpea', 'tofu', 'tempeh', 'pea', 'soy', 'quinoa', 'oat', 'barley', 'buckwheat', 'millet', 'brown rice', 'spinach', 'broccoli', 'leaf', 'greens', 'cabbage', 'carrot', 'tomato', 'fruit', 'apple', 'banana', 'orange', 'berry', 'nut', 'almond', 'walnut', 'seed', 'flax', 'chia', 'pumpkin']
     fish_poultry = ['fish', 'salmon', 'tuna', 'sardine', 'mackerel', 'egg', 'chicken', 'turkey']
     dairy_eggs = ['milk', 'curd', 'yogurt', 'paneer', 'cheese', 'egg']
     red_meat = ['beef', 'mutton', 'lamb', 'pork']
+
+    # Indian dishes (veg-first), grouped for boosts
+    indian_staples = ['roti', 'chapati', 'paratha', 'naan', 'rice', 'jeera rice', 'khichdi', 'pulao', 'poha', 'upma', 'idli', 'dosa', 'uttapam', 'sambar', 'rasam']
+    indian_veg_curries = ['dal', 'dal makhani', 'chole', 'rajma', 'kadhi', 'palak paneer', 'matar paneer', 'mix veg', 'veg korma', 'aloo gobi', 'baingan', 'bhindi', 'gajar matar', 'lauki', 'tinda', 'karela', 'cabbage']
+    indian_protein = ['lentil', 'dal', 'rajma', 'chana', 'chickpea', 'tofu', 'paneer', 'soya', 'egg', 'fish', 'chicken']
+    lean_protein = ['chicken breast', 'turkey', 'turkey breast', 'egg white', 'egg whites', 'fish', 'tuna', 'sardine', 'salmon', 'prawns', 'edamame', 'tofu', 'tempeh', 'paneer', 'greek yogurt', 'whey', 'whey protein', 'sprouts']
 
     def score(item: FoodItem):
         name = (item.name or '').lower()
@@ -272,9 +295,38 @@ def recommend_foods(query: str, limit: int = 8):
         if low_carb and any(k in name for k in ['quinoa', 'oat', 'rice', 'bread', 'pasta', 'grain']):
             cat_bonus -= 0.4
 
+        # Indian-specific boosts
+        if indian:
+            if any(k in name for k in indian_staples):
+                cat_bonus += 0.6
+            if any(k in name for k in indian_veg_curries):
+                cat_bonus += 0.8
+        # Protein-rich emphasis
+        if high_protein and any(k in name for k in indian_protein):
+            cat_bonus += 0.6
+
+        # Fitness intents: boost lean proteins and lower CO2 plant proteins
+        if fitness and any(k in name for k in lean_protein):
+            cat_bonus += 0.7
+        if fitness and any(k in name for k in ['lentil', 'chickpea', 'tofu', 'tempeh', 'edamame', 'sprouts', 'soya']):
+            cat_bonus += 0.5
+
+        # Meal-time light bias: breakfast/lunch/dinner can gently steer
+        if meal_breakfast and any(k in name for k in ['idli', 'dosa', 'upma', 'poha', 'uttapam']):
+            cat_bonus += 0.6
+        if meal_lunch and any(k in name for k in ['dal', 'chole', 'rajma', 'roti', 'chapati', 'pulao', 'khichdi', 'curd rice']):
+            cat_bonus += 0.4
+        if meal_dinner and any(k in name for k in ['dal', 'roti', 'chapati', 'pulao', 'khichdi', 'idli', 'dosa', 'upma']):
+            cat_bonus += 0.4
+
         return co2_score + cat_bonus
 
     items = FoodItem.query.order_by(FoodItem.name.asc()).all()
+    # Optional strict vegan filter
+    if vegan_strict:
+        def is_non_vegan(n: str) -> bool:
+            return any(k in n for k in ['egg', 'milk', 'paneer', 'cheese', 'yogurt', 'curd', 'butter', 'ghee', 'chicken', 'fish', 'mutton', 'beef', 'pork', 'prawn', 'prawns'])
+        items = [it for it in items if not is_non_vegan((it.name or '').lower())]
     # Rank by score then by lower CO2
     ranked = sorted(items, key=lambda it: (score(it), -float(it.kg_co2_per_kg or 0)), reverse=True)
 
@@ -289,6 +341,8 @@ def recommend_foods(query: str, limit: int = 8):
             reason_bits.append('good protein')
         if any(k in name for k in red_meat):
             reason_bits.append('higher CO₂ (limit portion)')
+        if indian and (any(k in name for k in indian_staples) or any(k in name for k in indian_veg_curries)):
+            reason_bits.append('Indian staple')
         suggestions.append({
             'name': it.name,
             'kg_co2_per_kg': round(co2, 3),
